@@ -96,7 +96,7 @@
 
         <!-- FORMULARIO -->
         <section>
-            <h2>Agregar extintor</h2>
+            <h2 id="titulo-form">Agregar extintor</h2>
 
             <form id="form-extintor">
 
@@ -129,8 +129,12 @@
                 <label>Observaciones</label>
                 <textarea id="observaciones" placeholder="Ej: Sin daños"></textarea>
 
-                <button type="submit">
+                <button type="submit" id="boton-guardar">
                     Agregar extintor
+                </button>
+
+                <button type="button" id="boton-cancelar" class="boton-secundario" hidden>
+                    Cancelar edición
                 </button>
 
             </form>

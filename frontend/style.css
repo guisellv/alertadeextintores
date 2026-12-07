@@ -173,3 +173,35 @@ button:disabled {
     color: #1f4e79;
     font-weight: bold;
 }
+
+/* ---------- Botones de cada extintor ---------- */
+
+.acciones-extintor {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-top: 12px;
+}
+
+.acciones-extintor button {
+    margin-top: 0;
+    flex: 1 1 auto;
+    padding: 10px 14px;
+    font-size: 15px;
+}
+
+.boton-secundario {
+    background-color: #6c7a89;
+}
+
+.boton-secundario:hover {
+    background-color: #56626e;
+}
+
+.boton-eliminar {
+    background-color: #c0392b;
+}
+
+.boton-eliminar:hover {
+    background-color: #992d22;
+}

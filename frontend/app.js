@@ -185,6 +185,7 @@ document.getElementById('ir-a-login').addEventListener('click', (event) => {
 
 // Cerrar sesión
 document.getElementById('boton-salir').addEventListener('click', () => {
+    salirDeEdicion();
     mostrarLogin();
 });
 
@@ -200,6 +201,11 @@ function escapar(valor) {
 }
 
 
+// Extintores mostrados en pantalla (por id) y el que se está editando
+let extintoresCargados = new Map();
+let idEditando = null;
+
+
 // Cargar todos los extintores
 async function cargarExtintores() {
     try {
@@ -207,6 +213,9 @@ async function cargarExtintores() {
         const extintores = await respuesta.json();
 
         const lista = document.getElementById('lista-extintores');
+
+        // Guardar los datos para poder llenar el formulario al editar
+        extintoresCargados = new Map(extintores.map(e => [Number(e.id), e]));
 
         if (extintores.length === 0) {
             lista.innerHTML = '<p>No hay extintores registrados.</p>';
@@ -280,17 +289,27 @@ async function cargarExtintores() {
                         : ''}
                 </p>
 
-                ${
-                    extintor.estado === 'vacío'
-                    ?
-                    `<button onclick="volverAutomatico(${Number(extintor.id)})">
-                        Volver a estado automático
-                    </button>`
-                    :
-                    `<button onclick="marcarVacio(${Number(extintor.id)})">
-                        Marcar como vacío
-                    </button>`
-                }
+                <div class="acciones-extintor">
+                    ${
+                        extintor.estado === 'vacío'
+                        ?
+                        `<button onclick="volverAutomatico(${Number(extintor.id)})">
+                            Volver a estado automático
+                        </button>`
+                        :
+                        `<button onclick="marcarVacio(${Number(extintor.id)})">
+                            Marcar como vacío
+                        </button>`
+                    }
+
+                    <button class="boton-secundario" onclick="editarExtintor(${Number(extintor.id)})">
+                        Editar
+                    </button>
+
+                    <button class="boton-eliminar" onclick="eliminarExtintor(${Number(extintor.id)})">
+                        Eliminar
+                    </button>
+                </div>
             `;
 
             lista.appendChild(tarjeta);
@@ -327,16 +346,21 @@ document.getElementById('form-extintor').addEventListener(
                 document.getElementById('observaciones').value
         };
 
+        const editando = idEditando !== null;
+
         try {
-            const respuesta = await fetchConSesion(API_URL, {
-                method: 'POST',
+            const respuesta = await fetchConSesion(
+                editando ? `${API_URL}/${idEditando}` : API_URL,
+                {
+                    method: editando ? 'PUT' : 'POST',
 
-                headers: {
-                    'Content-Type': 'application/json'
-                },
+                    headers: {
+                        'Content-Type': 'application/json'
+                    },
 
-                body: JSON.stringify(extintor)
-            });
+                    body: JSON.stringify(extintor)
+                }
+            );
 
             const resultado = await respuesta.json();
 
@@ -344,10 +368,11 @@ document.getElementById('form-extintor').addEventListener(
                 throw new Error(resultado.mensaje);
             }
 
-            document.getElementById('mensaje').textContent =
-                'Extintor agregado correctamente.';
+            salirDeEdicion();
 
-            document.getElementById('form-extintor').reset();
+            document.getElementById('mensaje').textContent = editando
+                ? 'Extintor actualizado correctamente.'
+                : 'Extintor agregado correctamente.';
 
             cargarExtintores();
 
@@ -357,11 +382,101 @@ document.getElementById('form-extintor').addEventListener(
             if (error.message !== 'Sesión no válida') {
                 // Mostrar el motivo que manda el servidor (ej: código repetido)
                 document.getElementById('mensaje').textContent =
-                    error.message || 'Error al agregar el extintor.';
+                    error.message || (editando
+                        ? 'Error al editar el extintor.'
+                        : 'Error al agregar el extintor.');
             }
         }
     }
 );
+
+
+// Llenar el formulario con los datos de un extintor para editarlo
+function editarExtintor(id) {
+    const extintor = extintoresCargados.get(id);
+
+    if (!extintor) {
+        return;
+    }
+
+    idEditando = id;
+
+    // Las fechas pueden venir como 'AAAA-MM-DD' o con hora: el campo solo acepta 'AAAA-MM-DD'
+    const soloFecha = valor => (valor ? String(valor).slice(0, 10) : '');
+
+    document.getElementById('codigo').value = extintor.codigo || '';
+    document.getElementById('tipo').value = extintor.tipo || '';
+    document.getElementById('ubicacion').value = extintor.ubicacion || '';
+    document.getElementById('capacidad').value = extintor.capacidad ?? '';
+    document.getElementById('fecha_vencimiento').value = soloFecha(extintor.fecha_vencimiento);
+    document.getElementById('ultima_mantencion').value = soloFecha(extintor.ultima_mantencion);
+    document.getElementById('observaciones').value = extintor.observaciones || '';
+
+    document.getElementById('titulo-form').textContent =
+        'Editar extintor ' + (extintor.codigo || '');
+    document.getElementById('boton-guardar').textContent = 'Guardar cambios';
+    document.getElementById('boton-cancelar').hidden = false;
+    document.getElementById('mensaje').textContent = '';
+
+    // Subir hasta el formulario
+    document.getElementById('form-extintor').scrollIntoView({ behavior: 'smooth' });
+    document.getElementById('codigo').focus({ preventScroll: true });
+}
+
+
+// Volver el formulario al modo "Agregar"
+function salirDeEdicion() {
+    idEditando = null;
+
+    document.getElementById('form-extintor').reset();
+    document.getElementById('titulo-form').textContent = 'Agregar extintor';
+    document.getElementById('boton-guardar').textContent = 'Agregar extintor';
+    document.getElementById('boton-cancelar').hidden = true;
+}
+
+document.getElementById('boton-cancelar').addEventListener('click', () => {
+    salirDeEdicion();
+    document.getElementById('mensaje').textContent = '';
+});
+
+
+// Eliminar un extintor
+async function eliminarExtintor(id) {
+    const extintor = extintoresCargados.get(id);
+    const nombre = extintor ? `"${extintor.codigo}"` : 'este extintor';
+
+    const confirmar = confirm(
+        `¿Seguro que quieres eliminar ${nombre}? Esta acción no se puede deshacer.`
+    );
+
+    if (!confirmar) {
+        return;
+    }
+
+    try {
+        const respuesta = await fetchConSesion(`${API_URL}/${id}`, {
+            method: 'DELETE'
+        });
+
+        if (!respuesta.ok) {
+            throw new Error('No se pudo eliminar el extintor');
+        }
+
+        // Si se estaba editando este mismo extintor, limpiar el formulario
+        if (idEditando === id) {
+            salirDeEdicion();
+        }
+
+        cargarExtintores();
+
+    } catch (error) {
+        console.error(error);
+
+        if (error.message !== 'Sesión no válida') {
+            alert('Error al eliminar el extintor.');
+        }
+    }
+}
 
 
 // Marcar como vacío

@@ -225,5 +225,135 @@ router.put('/:id/automatico', async (req, res) => {
 });
 
 
+// Editar los datos de un extintor
+router.put('/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const {
+            codigo,
+            tipo,
+            ubicacion,
+            capacidad,
+            fecha_vencimiento,
+            ultima_mantencion,
+            observaciones
+        } = req.body;
+
+        const vacioANull = valor => (valor === '' || valor === undefined ? null : valor);
+
+        const codigoLimpio = String(codigo || '').trim();
+
+        if (!codigoLimpio) {
+            return res.status(400).json({
+                mensaje: 'El código del extintor es obligatorio'
+            });
+        }
+
+        if (!fecha_vencimiento) {
+            return res.status(400).json({
+                mensaje: 'La fecha de vencimiento es obligatoria'
+            });
+        }
+
+        // El código no puede ser igual al de OTRO extintor
+        const repetido = await pool.query(
+            `SELECT 1 FROM extintores
+             WHERE UPPER(TRIM(codigo)) = UPPER($1) AND id <> $2
+             LIMIT 1`,
+            [codigoLimpio, id]
+        );
+
+        if (repetido.rows.length > 0) {
+            return res.status(409).json({
+                mensaje: `Ya existe un extintor con el código "${codigoLimpio}"`
+            });
+        }
+
+        // Si estaba marcado como vacío se mantiene así;
+        // si no, el estado se recalcula con la nueva fecha
+        const resultado = await pool.query(
+            `UPDATE extintores
+             SET codigo = $1,
+                 tipo = $2,
+                 ubicacion = $3,
+                 capacidad = $4,
+                 fecha_vencimiento = $5,
+                 ultima_mantencion = $6,
+                 observaciones = $7,
+                 estado = CASE WHEN estado = 'vacío' THEN estado ELSE $8 END
+             WHERE id = $9
+             RETURNING *`,
+            [
+                codigoLimpio,
+                vacioANull(typeof tipo === 'string' ? tipo.trim() : tipo),
+                ubicacion,
+                vacioANull(capacidad),
+                fecha_vencimiento,
+                vacioANull(ultima_mantencion),
+                vacioANull(observaciones),
+                calcularEstado(fecha_vencimiento),
+                id
+            ]
+        );
+
+        if (resultado.rows.length === 0) {
+            return res.status(404).json({
+                mensaje: 'Extintor no encontrado'
+            });
+        }
+
+        res.json(resultado.rows[0]);
+
+    } catch (error) {
+        if (error.code === '23505') {
+            return res.status(409).json({
+                mensaje: 'Ya existe un extintor con ese código'
+            });
+        }
+
+        console.error(error);
+
+        res.status(500).json({
+            mensaje: 'Error al editar el extintor'
+        });
+    }
+});
+
+
+// Eliminar un extintor
+router.delete('/:id', async (req, res) => {
+    try {
+        const { id } = req.params;
+
+        const resultado = await pool.query(
+            'DELETE FROM extintores WHERE id = $1 RETURNING *',
+            [id]
+        );
+
+        if (resultado.rows.length === 0) {
+            return res.status(404).json({
+                mensaje: 'Extintor no encontrado'
+            });
+        }
+
+        // Borrar también el registro de avisos de ese extintor
+        await pool.query(
+            'DELETE FROM alertas_enviadas WHERE extintor_id = $1',
+            [id]
+        );
+
+        res.json({ mensaje: 'Extintor eliminado' });
+
+    } catch (error) {
+        console.error(error);
+
+        res.status(500).json({
+            mensaje: 'Error al eliminar el extintor'
+        });
+    }
+});
+
+
 module.exports = router;
 
